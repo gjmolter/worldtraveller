@@ -11,6 +11,8 @@ import AboutModal from "../components/AboutModal";
 import SettingsPanel from "../components/SettingsPanel";
 import PlaceFlag from "../components/PlaceFlag";
 import VisitTypeSelector from "../components/VisitTypeSelector";
+import ShareDialog from "../components/ShareDialog";
+import { createShareImage } from "../utils/shareImage";
 
 const WorldMap = dynamic(() => import("../components/WorldMap"), {
   ssr: false,
@@ -103,7 +105,7 @@ const Home = () => {
   const [chevronUp, setChevronUp] = useState(countryArrowsDisabled);
   const [chevronDown, setChevronDown] = useState(countryArrowsDisabled);
   const [shareOpen, setShareOpen] = useState(false);
-  const [shareText, setShareText] = useState("");
+  const [shareError, setShareError] = useState("");
   const [shareImage, setShareImage] = useState("");
   const [shareUrl, setShareUrl] = useState("");
   const [aboutOpen, setAboutOpen] = useState(false);
@@ -147,7 +149,7 @@ const Home = () => {
 
   // Refs
   const countryListRef = useRef();
-  const shareWrapperRef = useRef();
+  const shareRequestRef = useRef(0);
   const mapRef = useRef();
   const toastTimeoutRef = useRef(null);
   const closeAbout = useCallback(() => setAboutOpen(false), []);
@@ -813,36 +815,26 @@ const Home = () => {
       },
     });
     setShareUrl(createShareUrl(window.location.origin, shareToken));
-    setShareImage((await mapRef.current?.captureWorld()) || "");
-    setShareText(
-      `CPBR Atlas: I've travelled ${travelSummary.percentage}% of the ${travelSummary.label}`,
-    );
-  }
-
-  async function copyShareLink() {
+    const request = ++shareRequestRef.current;
+    setShareImage("");
+    setShareError("");
     try {
-      await navigator.clipboard.writeText(shareUrl);
-      setToast("Share link copied");
-    } catch {
-      setToast("Could not copy link");
+      const mapImage = await mapRef.current?.captureWorld();
+      if (!mapImage) throw new Error("The map is still loading. Please try again.");
+      const image = await createShareImage(mapImage, `CPBR Atlas: I've travelled ${travelSummary.percentage}% of the ${travelSummary.label}`);
+      if (request === shareRequestRef.current) setShareImage(image);
+    } catch (error) {
+      if (request === shareRequestRef.current) setShareError(error.message || "Could not prepare the image. Your share link is ready.");
     }
   }
 
-  //Save image
-  async function saveImage() {
-    document.querySelector(".shareWrapper .closeShare").style.display = "none";
-    try {
-      const [{ toPng }, downloadModule] = await Promise.all([
-        import("html-to-image"),
-        import("downloadjs"),
-      ]);
-      const dataUrl = await toPng(shareWrapperRef.current);
-      const download = downloadModule.default || downloadModule;
-      download(dataUrl, "cpbr-atlas-map.png");
-    } finally {
-      document.querySelector(".shareWrapper .closeShare").style.display = "block";
-    }
-  }
+  const closeShare = useCallback(() => {
+    shareRequestRef.current += 1;
+    setShareOpen(false);
+    setShareImage("");
+    setShareError("");
+    setShareUrl("");
+  }, []);
 
   return (
     <div>
@@ -1111,51 +1103,7 @@ const Home = () => {
         onHoverOpacityChange={changeHoverOpacity}
       />
 
-      <div
-        style={{ display: shareOpen ? "flex" : "none" }}
-        className="shareWrapper"
-      >
-        <div ref={shareWrapperRef}>
-          <button
-            type="button"
-            className="closeShare"
-            aria-label="Close share preview"
-            onClick={() => {
-              setShareOpen(false);
-              setShareImage("");
-              setShareText("");
-              setShareUrl("");
-            }}
-          >
-            <FiX aria-hidden="true" />
-          </button>
-          <p>{shareText}</p>
-          {shareImage ? (
-            <img className="shareMapImage" src={shareImage} alt="Your travel map" />
-          ) : (
-            <span className="shareLoading">Preparing your map…</span>
-          )}
-          <div className="shareLogo" aria-label="CPBR Atlas">
-            <span>CPBR</span> ATLAS
-          </div>
-          <small className="shareAttribution">
-            © MapTiler · OpenFreeMap · © OpenMapTiles · © OpenStreetMap · Marine
-            Regions EEZ v12 + 24 NM Zones v4 + Territorial Seas v4 (CC BY 4.0)
-          </small>
-        </div>
-        <div className="shareLinkRow">
-          <input
-            aria-label="Shareable map link"
-            readOnly
-            value={shareUrl}
-            onFocus={(event) => event.target.select()}
-          />
-          <button type="button" onClick={copyShareLink}>Copy link</button>
-        </div>
-        <button type="button" className="downloadShare" onClick={saveImage}>
-          Download image
-        </button>
-      </div>
+      {shareOpen && <ShareDialog image={shareImage} url={shareUrl} error={shareError} onClose={closeShare} onRetry={shareMap} />}
 
       <style jsx global>{`
         * {
@@ -1339,156 +1287,6 @@ const Home = () => {
           border-radius: 0 20px 0 0;
         }
 
-        .shareWrapper {
-          position: fixed;
-          top: 0px;
-          left: 0px;
-          width: 100vw;
-          height: 100vh;
-          display: flex;
-          justify-content: center;
-          flex-direction: column;
-          align-items: center;
-          z-index: 100;
-          padding: 24px;
-          background: rgba(35, 34, 31, 0.58);
-          backdrop-filter: blur(6px);
-        }
-
-        .shareWrapper .downloadShare {
-          margin-top: 14px;
-          padding: 11px 17px;
-          border: 1px solid var(--accent, #4f9a6f);
-          border-radius: 999px;
-          background: var(--accent, #4f9a6f);
-          color: white;
-          font-size: 14px;
-          font-weight: 700;
-          cursor: pointer;
-        }
-
-        .shareWrapper .downloadShare:hover {
-          background: var(--accent-strong, #276944);
-        }
-
-        .shareLinkRow {
-          display: flex;
-          width: min(720px, 85vw);
-          gap: 8px;
-          margin-top: 14px;
-        }
-
-        .shareLinkRow input {
-          min-width: 0;
-          flex: 1;
-          padding: 10px 12px;
-          border: 1px solid rgba(255, 255, 255, 0.2);
-          border-radius: 8px;
-          background: #f8f4e8;
-          color: #363533;
-          font: inherit;
-          font-size: 12px;
-        }
-
-        .shareLinkRow button {
-          flex: none;
-          padding: 10px 14px;
-          border: 1px solid var(--accent, #4f9a6f);
-          border-radius: 8px;
-          background: #2d2d2d;
-          color: var(--accent-on-dark, #8fc9a7);
-          font: inherit;
-          font-size: 12px;
-          font-weight: 800;
-          cursor: pointer;
-        }
-
-        .shareWrapper .closeShare {
-          position: absolute;
-          z-index: 2;
-          top: 14px;
-          right: 14px;
-          display: grid;
-          width: 38px;
-          height: 38px;
-          place-items: center;
-          padding: 0;
-          border: 1px solid rgba(54, 53, 51, 0.2);
-          border-radius: 50%;
-          background: rgba(248, 244, 232, 0.88);
-          color: #363533;
-          font-size: 19px;
-          cursor: pointer;
-        }
-
-        .shareWrapper .closeShare:hover {
-          background: #363533;
-          color: white;
-        }
-        .shareWrapper .shareLogo {
-          position: absolute;
-          bottom: 10px;
-          left: 18px;
-          color: #363636;
-          font-size: 17px;
-          font-weight: 900;
-          letter-spacing: 0.06em;
-        }
-        .shareWrapper .shareLogo span {
-          color: var(--accent-strong, #276944);
-        }
-        .shareAttribution {
-          position: absolute;
-          right: 10px;
-          bottom: 8px;
-          padding: 2px 5px;
-          border-radius: 3px;
-          background: rgba(244, 239, 223, 0.86);
-          color: #4a4941;
-          font-size: 8px;
-        }
-        .shareWrapper p {
-          position: absolute;
-          top: 18px;
-          left: 0;
-          width: calc(100% - 112px);
-          padding: 8px 0 14px;
-          margin: 0 56px;
-          border-bottom: 1px solid rgba(54, 53, 51, 0.18);
-          background: transparent;
-          color: #363533;
-          text-align: left;
-          font-size: 17px;
-          font-weight: bold;
-        }
-        .shareWrapper > div {
-          padding: 84px 18px 34px;
-          background: #f8f4e8;
-          border: 1px solid rgba(54, 53, 51, 0.24);
-          border-radius: 18px;
-          position: relative;
-          box-shadow: 0 28px 80px rgba(25, 24, 22, 0.34);
-          overflow: hidden;
-          width: 85% !important;
-          height: auto !important;
-          max-width: 800px;
-          min-height: 220px;
-        }
-        .shareWrapper .shareMapImage {
-          position: static;
-          display: block;
-          width: 100% !important;
-          height: auto !important;
-        }
-
-        .shareLoading {
-          display: block;
-          min-height: 260px;
-          padding-top: 110px;
-          color: #363636;
-          text-align: center;
-        }
-
         .removeCountries {
           top: 116px;
           bottom: 70px;
@@ -1564,10 +1362,10 @@ const Home = () => {
 
         .selectedPlaceFlag.visitType-passed {
           background-image: repeating-linear-gradient(
-            135deg,
-            color-mix(in srgb, var(--selected-visit-color) 44%, transparent)
-              0 2px,
-            transparent 2px 7px
+            0deg,
+            color-mix(in srgb, var(--selected-visit-color) 38%, transparent)
+              0 1px,
+            transparent 1px 6px
           );
         }
 
@@ -1708,27 +1506,41 @@ const Home = () => {
         }
 
         .plusContainer {
-          width: 40px;
+          width: 38px;
+          flex: 0 0 38px;
           justify-content: center;
           align-items: center;
           display: flex;
-          margin-left: 10px;
-          margin-top: 3px;
+          margin: 0;
         }
         .plusContainer svg {
-          font-size: 22px;
-          color: gray;
+          font-size: 20px;
+          color: rgba(255, 255, 255, 0.5);
         }
 
         .addCountry {
           grid-area: search;
-          width: min(480px, 100%);
+          width: min(520px, 100%);
           display: flex;
-          gap: 6px;
+          gap: 0;
           justify-content: flex-start;
           align-items: center;
-          height: 50px;
+          height: 46px;
+          padding: 3px 4px 3px 0;
+          border: 1px solid rgba(255, 255, 255, 0.13);
+          border-radius: 12px;
+          background: rgba(255, 255, 255, 0.045);
+          box-shadow: inset 0 1px rgba(255, 255, 255, 0.035);
           color: white;
+        }
+
+        .addCountry:focus-within {
+          border-color: color-mix(
+            in srgb,
+            var(--accent-on-dark, #8fc9a7) 58%,
+            rgba(255, 255, 255, 0.13)
+          );
+          background: rgba(255, 255, 255, 0.065);
         }
 
         @media only screen and (max-width: 768px) {
@@ -1773,7 +1585,8 @@ const Home = () => {
           .addCountry {
             width: 100%;
             justify-content: center;
-            height: 40px;
+            height: 38px;
+            border-radius: 9px;
           }
 
           .removeCountries {

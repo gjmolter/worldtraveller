@@ -15,7 +15,6 @@ import {
 
 test("land specs keep country layers below the basemap fill stack", () => {
   const specs = createLandMapSpecs({
-    maptilerKey: "test-key",
     selected: ["br"],
     partiallySelected: ["pt"],
     colorMode: "green",
@@ -26,12 +25,14 @@ test("land specs keep country layers below the basemap fill stack", () => {
   assert.equal(specs.sources.length, 3);
   assert.equal(specs.layers[0].spec.id, COUNTRY_LAYER);
   assert.ok(specs.layers.every(({ beforeBaseFill }) => beforeBaseFill));
-  assert.match(specs.sources[0].spec.url, /key=test-key/);
+  assert.equal(specs.sources[0].spec.type, "geojson");
+  assert.equal(specs.sources[0].spec.data, "/data/country-outlines.geojson");
+  assert.equal(specs.sources[0].spec.promoteId, "iso_a2");
+  assert.ok(specs.layers.every(({ spec }) => !("source-layer" in spec)));
 });
 
 test("land specs add patterns only for non-solid visit classifications", () => {
   const specs = createLandMapSpecs({
-    maptilerKey: "test-key",
     selected: ["br", "pt", "us"],
     partiallySelected: [],
     colorMode: "country",

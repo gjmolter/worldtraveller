@@ -238,13 +238,16 @@ const ComboBox = ({
       <style jsx global>{`
         .comboInputWrapper {
           position: relative;
-          width: 220px;
-          flex: 0 0 220px;
+          width: auto;
+          min-width: 130px;
+          height: 100%;
+          flex: 1 1 220px;
         }
 
         .addCountryInput {
           display: block;
           width: 100%;
+          height: 100%;
           margin: 0;
           border: none;
           background: none;

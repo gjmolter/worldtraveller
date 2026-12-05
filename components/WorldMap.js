@@ -22,7 +22,6 @@ import {
   COUNTRY_INTERACTION_LAYERS,
   COUNTRY_MARINE_HOVER_LAYER,
   COUNTRY_SOURCE,
-  COUNTRY_SOURCE_LAYER,
   COUNTRY_VISIT_PATTERN_LAYER,
   createLandMapSpecs,
   createMaritimeMapSpecs,
@@ -80,7 +79,6 @@ const WORLD_BOUNDS = [
 ];
 
 const PAPER_ATLAS_STYLE = "https://tiles.openfreemap.org/styles/positron";
-const MAPTILER_KEY = process.env.NEXT_PUBLIC_MAPTILER_KEY;
 const ADMIN1_SOURCE = "admin1-subdivisions";
 const ADMIN1_LAYER = "admin1-subdivision-fill";
 const ADMIN1_VISIT_PATTERN_LAYER = "admin1-visit-pattern";
@@ -152,7 +150,7 @@ function createVisitPatternImage(pattern) {
   for (let y = 0; y < size; y += 1) {
     for (let x = 0; x < size; x += 1) {
       const isPatternPixel = pattern === "passed"
-        ? (x + y) % 8 <= 1
+        ? y % 6 === 0
         : (x % 6 <= 1 && y % 6 <= 1) ||
           ((x + 3) % 6 <= 1 && (y + 3) % 6 <= 1);
       if (!isPatternPixel) continue;
@@ -160,7 +158,7 @@ function createVisitPatternImage(pattern) {
       data[offset] = 20;
       data[offset + 1] = 20;
       data[offset + 2] = 20;
-      data[offset + 3] = pattern === "passed" ? 92 : 104;
+      data[offset + 3] = pattern === "passed" ? 76 : 104;
     }
   }
   return { width: size, height: size, data };
@@ -365,14 +363,18 @@ const WorldMap = ({
     eezDisplayModeRef.current = eezDisplayMode;
     subdivisionPresentationRef.current = {
       selected,
+      partiallySelected,
       selectedSubdivisions,
       countryVisitTypes,
       subdivisionVisitTypes,
+      maritimeVisitTypes,
       subdivisionMode,
       subdivisionParentIds,
       subdivisionsAtWorldZoom,
       colorMode,
       mapTheme,
+      labelDensity,
+      eezDisplayMode,
       hoverStrength,
     };
     const maritimeSelected = marineSelectionCodes(
@@ -409,7 +411,7 @@ const WorldMap = ({
           map.addImage(id, createVisitPatternImage(visitType));
         }
       };
-      map.on("styleimagemissing", handleMissingVisitPattern);
+      map.setMissingStyleImageResolver(id => handleMissingVisitPattern({ id }));
 
       mapRef.current = map;
       if (process.env.NODE_ENV !== "production") {
@@ -430,16 +432,16 @@ const WorldMap = ({
       };
 
       map.on("load", () => {
+        // Saved visits and preferences can hydrate while the basemap is loading.
+        const {
+          selected, partiallySelected, selectedSubdivisions,
+          countryVisitTypes, subdivisionVisitTypes, maritimeVisitTypes,
+          colorMode, mapTheme, labelDensity, eezDisplayMode, hoverStrength,
+        } = subdivisionPresentationRef.current;
+        const maritimeSelected = marineSelectionCodes(selected, selectedSubdivisions);
         applyAtlasTheme(map, mapTheme, labelDensity);
         const themePalette = atlasPalette(mapTheme);
         const boundaryColor = themePalette.boundaries.soft;
-
-        if (!MAPTILER_KEY) {
-          console.error(
-            "NEXT_PUBLIC_MAPTILER_KEY is required for country highlighting",
-          );
-          return;
-        }
 
         const firstMapFillLayer = map
           .getStyle()
@@ -448,7 +450,6 @@ const WorldMap = ({
         registerMapSpecs(
           map,
           createLandMapSpecs({
-            maptilerKey: MAPTILER_KEY,
             selected,
             partiallySelected,
             colorMode,
@@ -475,7 +476,6 @@ const WorldMap = ({
           map.setFeatureState(
             {
               source: COUNTRY_SOURCE,
-              sourceLayer: COUNTRY_SOURCE_LAYER,
               id: featureId,
             },
             { hover },
@@ -1124,7 +1124,7 @@ const WorldMap = ({
         }
         calloutMarkers.forEach((marker) => marker.remove());
         calloutElementsRef.current.clear();
-        map.off("styleimagemissing", handleMissingVisitPattern);
+        map.setMissingStyleImageResolver(null);
         map.remove();
         mapRef.current = null;
         if (window.__CPBR_ATLAS_MAP__ === map) {
@@ -1454,14 +1454,61 @@ const WorldMap = ({
       async captureWorld() {
         const map = mapRef.current;
         if (!map) return null;
-
-        const previousCenter = map.getCenter();
-        const previousZoom = map.getZoom();
-        map.fitBounds(WORLD_BOUNDS, { padding: 24, duration: 0 });
-        await new Promise((resolve) => map.once("idle", resolve));
-        const image = map.getCanvas().toDataURL("image/png");
-        map.jumpTo({ center: previousCenter, zoom: previousZoom });
-        return image;
+        if (!map.getLayer("country-fill") || !map.isStyleLoaded()) {
+          await new Promise((resolve, reject) => {
+            const onIdle = () => {
+              if (!map.getLayer("country-fill") || !map.isStyleLoaded()) return;
+              window.clearTimeout(timeout);
+              map.off("idle", onIdle);
+              resolve();
+            };
+            const timeout = window.setTimeout(() => {
+              map.off("idle", onIdle);
+              reject(new Error("The map is still loading. Please try again."));
+            }, 20000);
+            map.on("idle", onIdle);
+          });
+        }
+        const container = document.createElement("div");
+        Object.assign(container.style, { position: "fixed", left: "-10000px", top: "0", width: "1280px", height: "720px", pointerEvents: "none" });
+        container.setAttribute("aria-hidden", "true");
+        document.body.appendChild(container);
+        let exportMap;
+        try {
+          const exportStyle = map.getStyle();
+          const hoverLayers = new Set([
+            COUNTRY_MARINE_HOVER_LAYER,
+            ADMIN1_PARENT_HOVER_LAYER,
+            MARITIME_HOVER_LAYER,
+            MARITIME_DETAIL_HOVER_LAYER,
+          ]);
+          for (const layer of exportStyle.layers) {
+            if (hoverLayers.has(layer.id)) layer.filter = ["==", ["literal", 1], 0];
+          }
+          exportMap = new maplibregl.Map({
+            container,
+            style: { version: 8, sources: {}, layers: [] },
+            bounds: WORLD_BOUNDS,
+            fitBoundsOptions: { padding: 24 },
+            interactive: false,
+            attributionControl: false,
+            preserveDrawingBuffer: true,
+            renderWorldCopies: false,
+          });
+          exportMap.setMissingStyleImageResolver(id => {
+            const entry = Object.entries(visitPatternImages).find(([, name]) => name === id);
+            if (entry && !exportMap.hasImage(id)) exportMap.addImage(id, createVisitPatternImage(entry[0]));
+          });
+          exportMap.setStyle(exportStyle, { diff: false });
+          await new Promise((resolve, reject) => {
+            const timeout = window.setTimeout(() => reject(new Error("The map image took too long to load. Please try again.")), 20000);
+            exportMap.once("idle", () => { window.clearTimeout(timeout); resolve(); });
+          });
+          return exportMap.getCanvas().toDataURL("image/png");
+        } finally {
+          exportMap?.remove();
+          container.remove();
+        }
       },
     }));
 
@@ -1567,9 +1614,9 @@ const WorldMap = ({
           .microstateMarker.selected[data-visit-type="passed"] .microstatePin {
             background:
               repeating-linear-gradient(
-                135deg,
-                rgba(20, 20, 20, 0.32) 0 2px,
-                transparent 2px 6px
+                0deg,
+                rgba(20, 20, 20, 0.26) 0 1px,
+                transparent 1px 6px
               ),
               var(--marker-active, #4f9a6f);
           }
@@ -1593,9 +1640,9 @@ const WorldMap = ({
           .microstateMarker.selected[data-visit-type="passed"]:focus-visible .microstatePin {
             background:
               repeating-linear-gradient(
-                135deg,
-                rgba(20, 20, 20, 0.32) 0 2px,
-                transparent 2px 6px
+                0deg,
+                rgba(20, 20, 20, 0.26) 0 1px,
+                transparent 1px 6px
               ),
               var(--marker-active-hover, #276944);
           }

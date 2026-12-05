@@ -21,8 +21,7 @@ import {
   visitPatternMatch,
 } from "./mapPresentation.mjs";
 
-export const COUNTRY_SOURCE = "maptiler-countries";
-export const COUNTRY_SOURCE_LAYER = "administrative";
+export const COUNTRY_SOURCE = "country-outlines";
 export const COUNTRY_LAYER = "country-fill";
 export const PALESTINE_SOURCE = "palestine-country";
 export const PALESTINE_LAYER = "palestine-country-fill";
@@ -61,7 +60,6 @@ export const NO_COUNTRY_MARINE_HOVER_FILTER = [
 ];
 
 export function createLandMapSpecs({
-  maptilerKey,
   selected,
   partiallySelected,
   colorMode,
@@ -86,9 +84,10 @@ export function createLandMapSpecs({
       {
         id: COUNTRY_SOURCE,
         spec: {
-          type: "vector",
-          url: `https://api.maptiler.com/tiles/countries/tiles.json?key=${maptilerKey}`,
-          promoteId: { [COUNTRY_SOURCE_LAYER]: "iso_a2" },
+          type: "geojson",
+          data: "/data/country-outlines.geojson",
+          promoteId: "iso_a2",
+          attribution: '<a href="https://github.com/mledoze/countries" target="_blank">world-countries</a> (<a href="/data/country-outlines.LICENSE.txt" target="_blank">ODbL 1.0</a>)',
         },
       },
       {
@@ -117,7 +116,6 @@ export function createLandMapSpecs({
           id: COUNTRY_LAYER,
           type: "fill",
           source: COUNTRY_SOURCE,
-          "source-layer": COUNTRY_SOURCE_LAYER,
           filter: countryBaseFilter,
           paint: {
             "fill-color": countryFill(
@@ -138,7 +136,6 @@ export function createLandMapSpecs({
           id: COUNTRY_VISIT_PATTERN_LAYER,
           type: "fill",
           source: COUNTRY_SOURCE,
-          "source-layer": COUNTRY_SOURCE_LAYER,
           filter: [
             "all",
             countryBaseFilter,
@@ -157,7 +154,6 @@ export function createLandMapSpecs({
           id: COUNTRY_MARINE_HOVER_LAYER,
           type: "fill",
           source: COUNTRY_SOURCE,
-          "source-layer": COUNTRY_SOURCE_LAYER,
           filter: NO_COUNTRY_MARINE_HOVER_FILTER,
           paint: {
             "fill-color": countryMarineHoverFill(

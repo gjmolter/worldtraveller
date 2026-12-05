@@ -1,5 +1,19 @@
 # CPBR Atlas
 
+## Runtime and checks
+
+Use Node.js 26 (`nvm use`) and install the committed npm lockfile with `npm ci`. Next.js is pinned to 16.5.0, MapLibre to the 6.4.1 sanitizer fix and sharp to 0.35.6.
+
+```bash
+npm run test:unit
+npm run build
+npm run test:e2e
+```
+
+Country selection uses the bundled `public/data/country-outlines.geojson`, generated from the installed `world-countries` dataset with a Natural Earth supplement for Kosovo. Rebuild it with `npm run build:countries`; its source notice and ODbL license are shipped alongside it. No MapTiler key is required. The basemap still loads from OpenFreeMap.
+
+The browser suite uses a development-only map inspection hook and starts the development server. Sharing renders an independent landscape map and creates a single branded PNG used for both preview and download. Validate production rendering separately before release.
+
 CPBR Atlas (Capybara Atlas) is an interactive travel map for marking the places you have visited, exploring geographic and cultural groupings, and sharing your progress.
 
 The app is intended to live at [atlas.cpbr.digital](https://atlas.cpbr.digital).

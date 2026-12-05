@@ -29,16 +29,16 @@ const VisitTypeSelector = ({ value, onChange, disabled = false }) => (
         flex: none;
         grid-template-columns: repeat(3, auto);
         gap: 2px;
-        padding: 3px;
-        border: 1px solid rgba(255, 255, 255, 0.13);
-        border-radius: 9px;
-        background: rgba(255, 255, 255, 0.045);
+        align-items: center;
+        height: 38px;
+        padding: 3px 3px 3px 8px;
+        border-left: 1px solid rgba(255, 255, 255, 0.13);
       }
 
       .visitTypeSelector button {
         position: relative;
-        min-width: 48px;
-        padding: 7px 8px;
+        min-width: 44px;
+        padding: 7px 6px;
         border: 0;
         border-radius: 6px;
         background: transparent;
@@ -56,6 +56,7 @@ const VisitTypeSelector = ({ value, onChange, disabled = false }) => (
 
       .visitTypeSelector button.selected {
         background-color: var(--selector-color);
+        box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.13);
         color: white;
       }
 
@@ -70,9 +71,9 @@ const VisitTypeSelector = ({ value, onChange, disabled = false }) => (
 
       .visitTypeSelector button.visitType-passed.selected {
         background-image: repeating-linear-gradient(
-          135deg,
-          rgba(20, 20, 20, 0.32) 0 2px,
-          transparent 2px 7px
+          0deg,
+          rgba(20, 20, 20, 0.25) 0 1px,
+          transparent 1px 6px
         );
       }
 
@@ -101,9 +102,13 @@ const VisitTypeSelector = ({ value, onChange, disabled = false }) => (
       }
 
       @media (max-width: 900px) {
+        .visitTypeSelector {
+          padding-left: 4px;
+        }
+
         .visitTypeSelector button {
           min-width: 0;
-          padding-inline: 6px;
+          padding-inline: 5px;
           font-size: 8px;
         }
       }

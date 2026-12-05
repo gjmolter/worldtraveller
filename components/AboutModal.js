@@ -224,11 +224,11 @@ const mapSources = [
     detail: "Community-maintained geographic data used by the basemap, available under the Open Data Commons Open Database License.",
   },
   {
-    id: "maptiler-countries",
-    label: "MapTiler Countries",
-    url: "https://docs.maptiler.com/schema/countries/",
-    dateLabel: "Live tileset; accessed 22 Aug 2026",
-    detail: "Country and territory polygons used for highlighting and land interaction.",
+    id: "country-outlines",
+    label: "world-countries — country and territory outlines",
+    url: "/data/country-outlines.NOTICE.txt",
+    dateLabel: "world-countries 5.1.0; bundled 5 Dec 2026",
+    detail: "Locally bundled country outlines under ODbL 1.0, with the missing Kosovo outline supplemented by Natural Earth's public-domain geometry. Country selection does not require a third-party API key.",
   },
   {
     id: "marine-regions",
@@ -241,7 +241,7 @@ const mapSources = [
     id: "maplibre",
     label: "MapLibre GL JS",
     url: "https://maplibre.org/maplibre-gl-js/docs/",
-    dateLabel: "App engine version 6.4.0",
+    dateLabel: "App engine version 6.4.1",
     detail: "Open-source map rendering engine.",
   },
   {
