@@ -1,0 +1,4 @@
+Country outlines derived from world-countries 5.1.0 (mledoze/countries), licensed under ODbL 1.0.
+Source: https://github.com/mledoze/countries/tree/v5.1.0/data
+Kosovo's missing outline is supplemented with Natural Earth public-domain data; source URL and hash are recorded in data/country-outline-supplements.json.
+The derived GeoJSON is distributed under ODbL 1.0. Rebuild with npm run build:countries.
